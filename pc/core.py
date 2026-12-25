@@ -507,27 +507,85 @@ def http_json(url, timeout=15):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
-ROMAJI_WORDS = re.compile(
-    r"\b(no|ni|wa|ga|wo|he|to|mo|de|ka|ne|yo|kimi|boku|watashi|anata|"
-    r"yoru|sora|kokoro|yume|ai|namida|hikari|uta|koe|hoshi|hana|ame|kaze|"
-    r"umi|ashita|kyou|sekai|mirai|kotoba|kimochi|futari|issho|sayonara|"
-    r"arigatou|daijoubu|omoide|yozora|konna|sonna|tokoro|mono|koto|dake|"
-    r"you|mitai|nara|tara|nai|naku|tai|teru|te|ita|iru|aru|naru|suru|"
-    r"omou|shiru|miru|kiku|au|naku|warau|aruku|hashiru|tobu|kieru|hikaru|"
-    r"kagayaku|mayou|samayou|mitsukete|sagashite|aishiteru|suki|kirai|"
-    r"taisetsu|egao|kibou|unmei|kiseki|eien|yakusoku|himitsu|uso|hontou|"
-    r"zettei|itsuka|itsumo|zutto|kitto|motto|chotto|yatto|dokoka|dareka|"
-    r"nanika|naze|doushite|dou|nani|dare|koko|soko|doko|ima|toki|hi|tsuki)\b")
+# Partikel + kata Jepang yang tidak ambigu dengan bahasa Inggris.
+# Kata seperti "you/to/ai/te/no" sengaja TIDAK dihitung sendiri karena
+# juga kata Inggris umum ("you", "to") / terlalu pendek.
+ROMAJI_PARTICLES = {"wa","ga","wo","ni","mo","he","de","ka","ne","yo",
+                    "kara","made","yori","hodo","kurai","gurai","nara",
+                    "tara","temo","demo","kedo","keredo","node","noni"}
+ROMAJI_WORDS = {
+    "kimi","boku","watashi","anata","yoru","sora","kokoro","yume","namida",
+    "hikari","uta","koe","hoshi","hana","ame","kaze","umi","ashita","kyou",
+    "sekai","mirai","kotoba","kimochi","futari","issho","sayonara",
+    "arigatou","daijoubu","omoide","yozora","konna","sonna","tokoro",
+    "mono","koto","dake","mitai","nai","naku","tai","teru","iru","aru",
+    "naru","suru","omou","shiru","miru","kiku","warau","aruku","hashiru",
+    "tobu","kieru","hikaru","kagayaku","mayou","samayou","mitsukete",
+    "sagashite","aishiteru","suki","kirai","taisetsu","egao","kibou",
+    "unmei","kiseki","eien","yakusoku","himitsu","hontou","itsuka",
+    "itsumo","zutto","kitto","motto","chotto","yatto","dokoka","dareka",
+    "nanika","naze","doushite","nani","dare","koko","soko","doko","ima",
+    "toki","tsuki","shizumu","tokete","yuku","hirogaru","datta","sono",
+    "hitokoto","subete","wakatta","sugata","sayonara","dake","yowasa",
+    "mikata","dareyori","takaku","toberu","dakara","tomattetara",
+    "nakushita","kagayakanaku","mayotta","samayotte","yasashisa",
+    "tsuyosa","wakatteru","yoake","saikou","toutatsuten","kakenukete"}
+# Kata Inggris umum: kandidat terjemahan Inggris penuh kata-kata ini.
+ENGLISH_WORDS = {
+    "the","and","you","your","yours","i'm","im","i","me","my","we","our",
+    "just","when","until","with","without","this","that","these","those",
+    "it","its","it's","is","are","was","were","be","been","am","a","an",
+    "of","to","in","on","at","for","from","by","as","but","or","if",
+    "then","than","so","very","too","can","could","will","would","should",
+    "don't","dont","can't","cant","won't","wont","let","get","got","go",
+    "going","come","came","see","saw","know","feel","feels","like","love",
+    "heart","night","day","world","time","way","back","down","up","out",
+    "over","under","again","never","always","ever","still","now","here",
+    "there","where","what","who","why","how","all","one","two","pair",
+    "worn","shoes","call","trail","base","mountain","sucker"}
+
+def _lyric_tokens(text):
+    clean = re.sub(r"\[[0-9:.]+\]", " ", text or "")
+    return [w.lower() for w in re.findall(r"[A-Za-z']+", clean)]
 
 def _looks_romaji(text, title=""):
-    """Teks Latin yang kemungkinan besar romaji Jepang (bukan terjemahan Inggris)."""
+    """Teks Latin yang benar-benar romaji Jepang, bukan terjemahan Inggris.
+
+    Syarat ketat: partikel/kata Jepang dominan DAN kata Inggris umum
+    hampir tidak ada. Judul "(Romaji)" saja tidak cukup — isi tetap
+    diperiksa, karena LRCLIB sering berisi terjemahan Inggris berlabel
+    romaji atau kandidat lagu lain berbahasa Inggris.
+    """
     if not text or is_japanese(text):
         return False
-    if "romaji" in (title or "").lower():
-        return True
-    hits = len(ROMAJI_WORDS.findall(text.lower()))
-    words = max(1, len(re.findall(r"[A-Za-z']+", text)))
-    return hits >= 4 and hits / words >= 0.03
+    toks = _lyric_tokens(text)
+    if len(toks) < 8:
+        return False
+    particles = sum(1 for w in toks if w in ROMAJI_PARTICLES)
+    jp = particles + sum(1 for w in toks if w in ROMAJI_WORDS)
+    en = sum(1 for w in toks if w in ENGLISH_WORDS)
+    # Terjemahan Inggris: kata Inggris banyak -> tolak mutlak.
+    if en >= 4 and en >= jp * 0.5:
+        return False
+    if en >= 4 and en / len(toks) >= 0.08:
+        return False
+    # Romaji asli: partikel Jepang muncul rutin di hampir tiap baris.
+    return particles >= 4 and jp >= 8 and jp / len(toks) >= 0.12
+
+def sanitize_lyrics(data):
+    """Perbaiki data lirik tersimpan: romaji yang ternyata Inggris
+    diganti konversi lokal dari lirik Jepang asli."""
+    if not data:
+        return data
+    synced = data.get("synced") or []
+    romaji = data.get("romaji")
+    if synced and is_japanese(" ".join(t for _ts, t in synced[:8])):
+        rom_text = " ".join(t for _ts, t in (romaji or []))
+        if not romaji or not _looks_romaji(rom_text):
+            data = dict(data)
+            data["romaji"] = [(ts, to_romaji(t)) for ts, t in synced]
+            data["is_romaji"] = False
+    return data
 
 def _lyric_candidate(r, artist="", title="", duration_s=0):
     synced_text = r.get("syncedLyrics") or ""
@@ -601,9 +659,28 @@ def lyric_candidates(artist, title, duration_s=0):
     cands.sort(key=lambda c: c["score"], reverse=True)
     return cands
 
-def _best_pair(cands, want_japanese, duration_s=0, exclude_id=None):
+def _norm_tokens(text):
+    return {w for w in re.findall(r"[a-z0-9]+", (text or "").lower())
+            if len(w) > 2 and w not in ("romaji","instrumental","feat","the")}
+
+def _best_pair(cands, want_japanese, duration_s=0, exclude_id=None,
+               artist="", title=""):
     pool = [c for c in cands if c.get("id") != exclude_id
             and (c.get("synced") or c.get("plain"))]
+    # Pasangan harus lagu yang sama: artis/judul harus mirip bila diketahui,
+    # supaya kandidat Inggris lagu lain tidak dipasangkan sebagai romaji.
+    want_a, want_t = _norm_tokens(artist), _norm_tokens(title)
+    if want_a or want_t:
+        def _same_song(c):
+            ca, ct = _norm_tokens(c.get("artist")), _norm_tokens(c.get("title"))
+            a_ok = bool(want_a & ca) if want_a else False
+            t_ok = bool(want_t & ct) if want_t else False
+            return a_ok or t_ok
+        same = [c for c in pool if _same_song(c)]
+        if same:
+            pool = same
+        elif not want_japanese:
+            return None  # romaji lagu lain lebih buruk daripada konversi lokal
     if duration_s:
         # pasangan yang durasinya jauh sekali kemungkinan lagu lain
         pool = [c for c in pool if not c.get("duration")
@@ -637,12 +714,14 @@ def lyrics_from_candidate(cand, candidates=None):
     romaji = None
     if cand.get("is_romaji"):
         romaji = synced or None
-        pair = _best_pair(candidates, True, cand.get("duration"), cand.get("id"))
+        pair = _best_pair(candidates, True, cand.get("duration"), cand.get("id"), cand.get("artist"), cand.get("title"))
         if pair:
             synced = parse_lrc(pair.get("syncedLyrics") or "")
             plain = plain or pair.get("plainLyrics") or ""
     elif synced and is_japanese(" ".join(t for _, t in synced[:8])):
-        pair = _best_pair(candidates, False, cand.get("duration"), cand.get("id"))
+        pair = _best_pair(candidates, False, cand.get("duration"), cand.get("id"), cand.get("artist"), cand.get("title"))
+        if pair and not _looks_romaji(pair.get("syncedLyrics") or pair.get("plainLyrics") or ""):
+            pair = None
         if pair and pair.get("synced"):
             romaji = parse_lrc(pair.get("syncedLyrics") or "")
         elif pair and pair.get("plain"):

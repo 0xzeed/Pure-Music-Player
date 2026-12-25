@@ -14,7 +14,10 @@ player bar bawah, pasangan versi Android-nya.
   sendiri (cover, album, tahun, durasi), pencarian manual judul/artis,
   **Pakai thumbnail YouTube saja**, atau **Hapus metadata/cover**;
   **Lengkapi metadata** untuk otomatis. Cache lirik lama dibersihkan setelah
-  metadata berubah agar lirik tidak ikut salah.
+  metadata berubah agar lirik tidak ikut salah. Bila lagu yang diubah sedang
+  diputar, lagu dijeda dan file-nya dilepas sebentar saat menulis (menghindari
+  WinError 5 di Windows), lalu dilanjutkan dari posisi yang sama; penimpaan
+  file juga di-retry bila terkunci antivirus/indexer.
 - **Library & Local Tracks**: pindai folder musik, cari lokal, sortir nama/artis/album/durasi
 - **Downloads**: progress download terlihat (persen + bar + kecepatan, bisa
   dibatalkan), folder tujuan tampil jelas (default `Music/PureMusicPlayer`),

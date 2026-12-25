@@ -3,7 +3,7 @@
 UI: sidebar kiri, browse kartu cover, player bar bawah (gaya aplikasi musik desktop).
 Jalankan: python app.py   |   Build exe: lihat README.md / build_exe.bat
 """
-import os, sys, json, random, shutil, threading, hashlib, subprocess, time
+import os, sys, json, random, shutil, threading, time, hashlib, subprocess, time
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl, QTimer, QSize, Signal, QObject
@@ -77,6 +77,8 @@ def make_icon(name, color="#ffffff", size=48):
         pt.setBrush(Qt.NoBrush); line(10,25,20,36); line(20,36,39,13)
     elif name == "x":
         pt.setBrush(Qt.NoBrush); line(13,13,35,35); line(35,13,13,35)
+    elif name == "chevron_down":
+        pt.setBrush(Qt.NoBrush); line(13,18,24,30); line(24,30,35,18)
     elif name == "note":
         pt.drawEllipse(QPointF(17*u,35*u),6*u,5*u); line(23,35,23,12); poly([(23,12),(37,16),(37,24),(23,20)])
     pt.end(); return QIcon(pm)
@@ -162,8 +164,41 @@ def read_tags(path):
         pass
     return info
 
+def _is_locked_error(e):
+    """WinError 5 (Access denied) / 32 (sharing violation) di Windows,
+    atau EACCES/EPERM/EBUSY: file sedang dipegang proses lain
+    (player, antivirus, indexer)."""
+    if getattr(e, "winerror", None) in (5, 32):
+        return True
+    import errno
+    return getattr(e, "errno", None) in (errno.EACCES, errno.EPERM, errno.EBUSY)
+
+def _replace_with_retry(tmp, path, attempts=10):
+    """os.replace dengan retry: di Windows file yang baru dilepas player
+    atau sedang dipindai antivirus/indexer bisa terkunci sesaat
+    (WinError 5/32). Tunggu makin lama antar percobaan (~7 detik total)."""
+    delays = [0.15, 0.3, 0.5, 0.8, 1.0, 1.2, 1.5, 1.5, 2.0]
+    last = None
+    for i in range(attempts):
+        try:
+            os.replace(tmp, path)
+            return
+        except OSError as e:
+            last = e
+            if not _is_locked_error(e) or i == attempts - 1:
+                break
+            time.sleep(delays[min(i, len(delays) - 1)])
+    if last is not None and _is_locked_error(last):
+        raise Exception(
+            "File lagu masih terkunci proses lain (Windows menolak "
+            "menimpa file yang sedang dipakai). Metadata belum berubah "
+            "dan file asli utuh. Tutup aplikasi lain yang membuka lagu "
+            "ini, tunggu sebentar, lalu coba lagi.") from last
+    raise last
+
 def _write_tags_safely(path, mutate):
-    """Tulis tag via file sementara + validasi; file asli utuh bila gagal."""
+    """Tulis tag via file sementara + validasi; file asli utuh bila gagal.
+    Penimpaan file asli di-retry bila terkunci sesaat (antivirus/indexer)."""
     import shutil, tempfile
     from mutagen.mp3 import MP3
     path = Path(path)
@@ -180,7 +215,7 @@ def _write_tags_safely(path, mutate):
         check = MP3(tmp)  # validasi: terbaca & durasi masuk akal
         if not check.info or not check.info.length:
             raise Exception("File hasil tulis tidak valid.")
-        os.replace(tmp, path)
+        _replace_with_retry(tmp, path)
     except Exception:
         try: os.unlink(tmp)
         except Exception: pass
@@ -225,7 +260,8 @@ class Signals(QObject):
     translation_done = Signal(object)  # {path, target, lines}
     metadata_candidates_done = Signal(object)  # {token, cands, error}
     metadata_cover_done = Signal(object)       # {token, index, url, data}
-    metadata_apply_done = Signal(object)       # {ok, msg, song}
+    metadata_apply_done = Signal(object)       # {ok, msg, song, restore}
+    metadata_write_ready = Signal(object)      # {song, kind, cand, ok_msg}
     ytdlp_update_done = Signal(object)         # {ok, msg}
     status = Signal(str)
 
@@ -303,7 +339,12 @@ class MainWindow(QMainWindow):
         self.sig.eq_done.connect(self.on_eq_done)
         self.sig.translation_done.connect(self.on_translation)
         self._metadata_state = None
+        self._metadata_writing = False  # player dilepas saat menulis metadata
+        self._pending_restore_seek = None  # {pos, was_playing} menunggu media termuat
+        self._lyric_autoscroll_pause_until = 0.0  # scroll manual: auto-scroll berhenti sebentar
+        self._pending_lyric_seek = None
         self.sig.metadata_candidates_done.connect(self.on_metadata_candidates)
+        self.sig.metadata_write_ready.connect(self.on_metadata_write_ready)
         self.sig.metadata_cover_done.connect(self.on_metadata_cover)
         self.sig.metadata_apply_done.connect(self.on_metadata_apply)
         self.sig.ytdlp_update_done.connect(self.on_ytdlp_update_done)
@@ -350,6 +391,10 @@ class MainWindow(QMainWindow):
                           ("Downloads", "downloads", "download"), ("Queue", "queue", "queue"),
                           ("Lyrics", "lyrics", "lyrics"), ("Settings", "settings", "settings")]
         self.nav.setIconSize(QSize(20, 20)); self.nav.setFocusPolicy(Qt.NoFocus)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.nav.setVerticalScrollMode(QListWidget.ScrollPerPixel)
+        self.nav.setUniformItemSizes(True)
         for label, _, _icon in self.nav_items:
             item = QListWidgetItem(label); self.nav.addItem(item)
         self.nav.currentRowChanged.connect(lambda r: (self.show_page(self.nav_items[r][1]), self._refresh_icons()) if r >= 0 else None)
@@ -451,6 +496,36 @@ class MainWindow(QMainWindow):
             self.btn_shuffle.setVisible(w >= 640); self.btn_repeat.setVisible(w >= 640)
             self.btn_fav.setVisible(w >= 560); self.bar_cover.setVisible(w >= 480)
 
+    def _scrollbar_css(self):
+        """Scrollbar gaya Spotify: hanya garis tipis membulat, track
+        transparan, thumb abu halus; saat hover/ditekan garis membesar
+        dan berwarna aksen. Tanpa panah."""
+        thumb = "rgba(255,255,255,90)" if self.dark else "rgba(0,0,0,70)"
+        return f"""
+            QScrollBar:vertical {{ background:transparent; width:10px; margin:4px 0; border:none; }}
+            QScrollBar::handle:vertical {{ background:{thumb}; min-height:48px; border-radius:2px; margin:0 3px; }}
+            QScrollBar::handle:vertical:hover {{ background:{self.accent}; border-radius:4px; margin:0 1px; }}
+            QScrollBar::handle:vertical:pressed {{ background:{self.accent}; border-radius:4px; margin:0 1px; }}
+            QScrollBar:horizontal {{ background:transparent; height:10px; margin:0 4px; border:none; }}
+            QScrollBar::handle:horizontal {{ background:{thumb}; min-width:48px; border-radius:2px; margin:3px 0; }}
+            QScrollBar::handle:horizontal:hover {{ background:{self.accent}; border-radius:4px; margin:1px 0; }}
+            QScrollBar::handle:horizontal:pressed {{ background:{self.accent}; border-radius:4px; margin:1px 0; }}
+            QScrollBar::add-line, QScrollBar::sub-line {{ width:0; height:0; border:none; background:none; }}
+            QScrollBar::add-page, QScrollBar::sub-page {{ background:transparent; border:none; }}
+            QScrollBar::up-arrow, QScrollBar::down-arrow,
+            QScrollBar::left-arrow, QScrollBar::right-arrow {{ image:none; width:0; height:0; border:none; background:none; }}
+        """
+
+    def _chevron_path(self):
+        """PNG chevron kecil untuk panah QComboBox (stylesheet butuh file)."""
+        col = "#b3b3b3" if self.dark else "#444444"
+        path = APP_DIR / ("chevron-%s.png" % ("dark" if self.dark else "light"))
+        try:
+            make_icon("chevron_down", col, 48).pixmap(48, 48).save(str(path))
+            return path.as_posix()
+        except Exception:
+            return ""
+
     def apply_theme(self):
         if self.dark:
             bg, side, text, muted = "#121212", "#000000", "#ffffff", "#b3b3b3"
@@ -467,9 +542,10 @@ class MainWindow(QMainWindow):
             #nav {{ background:transparent; border:none; font-size:14px; outline:none; }}
             QListWidget, QPushButton, QComboBox, QSlider, QCheckBox {{ outline:none; }}
             QListWidget:focus, QPushButton:focus, QComboBox:focus {{ outline:none; border:none; }}
-            #nav::item {{ padding:9px 10px; border-radius:6px; color:{muted}; }}
-            #nav::item:selected {{ background:{self.accent}; color:white; font-weight:bold; }}
+            #nav::item {{ padding:7px 10px; border-radius:6px; color:{muted}; }}
             #nav::item:hover {{ color:{text}; background:{hover}; }}
+            #nav::item:selected {{ background:{self.accent}; color:white; font-weight:bold; }}
+            #nav::item:selected:hover {{ background:{self.accent}; color:white; font-weight:bold; }}
             #playerbar {{ background:{bar}; border-top:1px solid {border}; }}
             #playerbar QWidget, #playerbar QLabel {{ background:transparent; }}
             #bartitle {{ color:{text}; font-weight:bold; font-size:14px; }}
@@ -491,8 +567,16 @@ class MainWindow(QMainWindow):
             QSlider::handle:horizontal {{ width:14px; height:14px; margin:-5px 0; background:{text}; border-radius:7px; }}
             QScrollArea {{ border:none; background:transparent; }}
             QScrollArea > QWidget > QWidget {{ background:transparent; }}
-            QComboBox {{ background:{field}; color:{text}; border:1px solid {border}; border-radius:8px; padding:6px 10px; min-height:24px; }}
-            QComboBox QAbstractItemView {{ background:{field}; color:{text}; selection-background-color:{sel}; }}
+            QComboBox {{ background:{field}; color:{text}; border:1px solid {border}; border-radius:20px; padding:8px 38px 8px 16px; min-height:24px; font-size:13px; }}
+            QComboBox:hover {{ border-color:{self.accent}; }}
+            QComboBox:focus, QComboBox:on {{ border:1px solid {self.accent}; }}
+            QComboBox::drop-down {{ subcontrol-origin:padding; subcontrol-position:center right; width:34px; border:none; background:transparent; }}
+            QComboBox::down-arrow {{ image:url({self._chevron_path()}); width:15px; height:15px; }}
+            QComboBox QAbstractItemView {{ background:{card}; color:{text}; border:1px solid {border}; border-radius:12px; padding:6px; outline:none; selection-background-color:{self.accent}; selection-color:white; }}
+            QComboBox QAbstractItemView::item {{ padding:9px 12px; border-radius:8px; min-height:22px; color:{text}; }}
+            QComboBox QAbstractItemView::item:hover {{ background:{hover}; color:{text}; }}
+            QComboBox QAbstractItemView::item:selected {{ background:{self.accent}; color:white; }}
+            QComboBox QAbstractItemView::item:focus {{ background:{self.accent}; color:white; border:none; outline:none; }}
             QCheckBox {{ color:{text}; spacing:8px; }}
             #settingsCard {{ background:{card}; border:1px solid {border}; border-radius:14px; }}
             #settingsCard QWidget {{ background:transparent; }}
@@ -501,7 +585,7 @@ class MainWindow(QMainWindow):
             QCheckBox::indicator:checked {{ background:{self.accent}; border-color:{self.accent}; }}
             #cardTitle {{ font-size:16px; font-weight:bold; color:{text}; }}
             #muted {{ color:{muted}; font-size:12px; }}
-        """)
+        """ + self._scrollbar_css())
         if hasattr(self, "status_label"):
             self.status_label.setStyleSheet(f"color:{muted};font-size:11px;background:transparent;")
         if hasattr(self, "bar_cover"):
@@ -821,9 +905,15 @@ class MainWindow(QMainWindow):
             f"QListWidget{{font-size:19px;background:transparent;border:none;}}"
             f"QListWidget::item{{padding:10px 24px;color:{_lm};}}"
             f"QListWidget::item:selected{{color:{_lc};font-weight:bold;background:transparent;}}"
-            f"QListWidget::item:hover{{background:transparent;color:{_lc};}}")
-        self.lyric_list.itemClicked.connect(
-            lambda it: self.player.setPosition(it.data(Qt.UserRole)) if it.data(Qt.UserRole) is not None else None)
+            f"QListWidget::item:hover{{background:transparent;color:{_lc};}}"
+            + self._scrollbar_css())
+        self.lyric_list.setCursor(Qt.PointingHandCursor)
+        self.lyric_list.setToolTip("Klik baris lirik untuk memutar lagu dari bagian itu")
+        self.lyric_list.itemClicked.connect(self.seek_to_lyric)
+        self.lyric_list.verticalScrollBar().sliderPressed.connect(self._lyric_manual_scroll)
+        self.lyric_list.verticalScrollBar().actionTriggered.connect(
+            lambda a: self._lyric_manual_scroll() if a else None)
+        self.lyric_list.viewport().installEventFilter(self)
         lay.addWidget(self.lyric_list, 1)
         self.render_lyrics()
 
@@ -984,8 +1074,11 @@ class MainWindow(QMainWindow):
         self.queue = list(songs); self.play_index(index)
 
     def play_index(self, index):
+        if self._metadata_writing:
+            self.set_status("Sedang menulis metadata, tunggu sebentar…"); return
         if not (0 <= index < len(self.queue)): return
         self.qindex = index; self.current = self.queue[index]
+        self._pending_restore_seek = None
         self._stop_fade()
         self.translated_lines = None
         self.player.setSource(QUrl.fromLocalFile(self.playback_source(self.current)))
@@ -1003,6 +1096,8 @@ class MainWindow(QMainWindow):
         self.maybe_render_eq(self.current)
 
     def toggle_play(self):
+        if self._metadata_writing:
+            self.set_status("Sedang menulis metadata, tunggu sebentar…"); return
         if self.current is None:
             if self.songs: self.play_from(self.songs, 0)
             return
@@ -1054,6 +1149,15 @@ class MainWindow(QMainWindow):
         self._sync_mini()
 
     def on_media_status(self, status):
+        if self._metadata_writing:
+            return  # source sengaja dilepas saat menulis metadata
+        if status in (QMediaPlayer.LoadedMedia, QMediaPlayer.BufferedMedia) \
+                and self._pending_restore_seek:
+            self._apply_pending_restore_seek()
+        if status in (QMediaPlayer.LoadedMedia, QMediaPlayer.BufferedMedia) \
+                and getattr(self, "_pending_lyric_seek", None) is not None:
+            t = self._pending_lyric_seek; self._pending_lyric_seek = None
+            self.player.setPosition(t); self.player.play()
         if status == QMediaPlayer.EndOfMedia and not self._fading:
             if self.repeat == 2: self.play_index(self.qindex)
             else: self.step(1)
@@ -1295,15 +1399,108 @@ class MainWindow(QMainWindow):
     def auto_metadata(self, song):
         self.set_status("Mencari metadata…")
         def work():
-            cands = core.metadata_candidates(song["artist"], song["title"], song["duration"])
+            try:
+                cands = core.metadata_candidates(song["artist"], song["title"], song["duration"])
+            except Exception as e:
+                self.sig.status.emit(f"Gagal mencari metadata: {e}"); return
             if cands:
-                try:
-                    embed_metadata(song["path"], cands[0])
-                    self.sig.status.emit(f"Metadata dilengkapi: {cands[0]['title']} — {cands[0]['artist']}")
-                    QTimer.singleShot(0, lambda: self._after_metadata_change(
-                        song, f"Metadata dilengkapi: {cands[0]['title']} — {cands[0]['artist']}"))
-                except Exception as e: self.sig.status.emit(f"Gagal menanam metadata: {e}")
+                # Penulisan lewat handler GUI agar player bisa dilepas dulu
+                # bila lagu ini sedang diputar (WinError 5 di Windows).
+                self.sig.metadata_write_ready.emit(
+                    {"song": song, "kind": "embed", "cand": cands[0],
+                     "ok_msg": f"Metadata dilengkapi: {cands[0]['title']} — {cands[0]['artist']}"})
             else: self.sig.status.emit("Metadata tidak ditemukan.")
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---- tulis metadata tanpa mengunci file yang sedang diputar ----
+    @staticmethod
+    def _same_path(a, b):
+        if not a or not b: return False
+        return os.path.normcase(os.path.abspath(str(a))) == \
+            os.path.normcase(os.path.abspath(str(b)))
+
+    def _prepare_metadata_write(self, song):
+        """Di thread GUI, sebelum menulis: bila lagu target sedang diputar
+        (atau dipegang player crossfade), pause + lepas source-nya agar
+        Windows mengizinkan file ditimpa. Kembalikan info pemulihan
+        {path, pos, was_playing} atau None bila file tidak dipegang player."""
+        target = song["path"]
+        is_current = bool(self.current) and self._same_path(self.current["path"], target)
+        try:
+            player2_file = self.player2.source().toLocalFile()
+        except Exception:
+            player2_file = ""
+        player2_holds = self._same_path(player2_file, target)
+        if not is_current and not player2_holds:
+            return None
+        pos = self.player.position() if is_current else 0
+        was_playing = is_current and \
+            self.player.playbackState() == QMediaPlayer.PlayingState
+        self._metadata_writing = True
+        if self._fading or player2_holds:
+            self._stop_fade()
+            self.player2.stop(); self.player2.setSource(QUrl())
+        if is_current:
+            self.player.pause(); self.player.stop()
+            self.player.setSource(QUrl())  # lepas handle file sepenuhnya
+        return {"path": target, "pos": int(pos or 0),
+                "was_playing": bool(was_playing), "is_current": is_current}
+
+    def _restore_player_after_metadata(self, restore):
+        """Muat ulang lagu aktif di posisi yang sama setelah penulisan
+        (berhasil maupun gagal); lanjut play bila sebelumnya play."""
+        if not restore:
+            return
+        self._metadata_writing = False
+        if not restore.get("is_current"):
+            return
+        if not self.current or not self._same_path(self.current["path"], restore["path"]):
+            return
+        self.player.setSource(QUrl.fromLocalFile(self.playback_source(self.current)))
+        pos = int(restore.get("pos") or 0)
+        if pos > 0:
+            # setPosition sebelum media termuat akan hilang (lagu mulai
+            # dari 0), jadi seek ditunda sampai LoadedMedia/BufferedMedia.
+            self._pending_restore_seek = {"pos": pos,
+                                          "was_playing": restore.get("was_playing")}
+            QTimer.singleShot(2500, lambda: self._apply_pending_restore_seek(force=True))
+        elif restore.get("was_playing"):
+            self.player.play()
+        # mtime file berubah -> cache EQ lama tidak berlaku, render ulang.
+        self.maybe_render_eq(self.current)
+
+    def _apply_pending_restore_seek(self, force=False):
+        pending = self._pending_restore_seek
+        if not pending:
+            return
+        if not force and self.player.mediaStatus() not in (
+                QMediaPlayer.LoadedMedia, QMediaPlayer.BufferedMedia):
+            return
+        self._pending_restore_seek = None
+        self.player.setPosition(pending["pos"])
+        if pending.get("was_playing"):
+            self.player.play()
+
+    def on_metadata_write_ready(self, payload):
+        """Thread GUI: lepas player bila perlu, lalu tulis di thread pekerja."""
+        song = payload["song"]
+        restore = self._prepare_metadata_write(song)
+        if restore and restore.get("is_current"):
+            self.set_status("Menulis metadata… lagu dijeda sebentar, "
+                            "lalu dilanjutkan dari posisi yang sama.")
+        def work():
+            try:
+                if payload.get("kind") == "clear":
+                    clear_metadata(song["path"])
+                else:
+                    embed_metadata(song["path"], payload["cand"])
+                self.sig.metadata_apply_done.emit(
+                    {"ok": True, "msg": payload["ok_msg"], "song": song,
+                     "restore": restore})
+            except Exception as e:
+                self.sig.metadata_apply_done.emit(
+                    {"ok": False, "msg": f"Gagal: {e}", "song": song,
+                     "restore": restore})
         threading.Thread(target=work, daemon=True).start()
 
     # ---- pilih metadata manual ----
@@ -1332,6 +1529,8 @@ class MainWindow(QMainWindow):
 
     def on_metadata_apply(self, payload):
         st = self._metadata_state
+        # Player dimuat ulang dulu (posisi sama) apa pun hasil tulisnya.
+        self._restore_player_after_metadata(payload.get("restore"))
         if payload.get("ok"):
             if st:
                 st["dialog"].accept()
@@ -1341,6 +1540,8 @@ class MainWindow(QMainWindow):
             st["set_busy"](False)
             st["status"].setText(payload["msg"])
             QMessageBox.warning(st["dialog"], "Metadata", payload["msg"])
+        else:
+            self.set_status(payload["msg"]); self.show_toast(payload["msg"])
 
     def update_ytdlp_manual(self):
         """Tombol manual Settings: satu-satunya jalur update yt-dlp."""
@@ -1404,7 +1605,8 @@ class MainWindow(QMainWindow):
         lst.setSpacing(4)
         lst.setStyleSheet(
             "QListWidget::item{padding:8px 10px;border-radius:8px;}"
-            "QListWidget::item:selected{background:%s;color:white;}" % self.accent)
+            + ("QListWidget::item:selected{background:%s;color:white;}" % self.accent)
+            + self._scrollbar_css())
         lay.addWidget(lst, 1)
         hint = QLabel("Klik kandidat untuk memilih, klik dua kali atau tombol "
                       "\"Pakai yang Dipilih\" untuk menerapkan.")
@@ -1495,18 +1697,14 @@ class MainWindow(QMainWindow):
         title_in.returnPressed.connect(fetch)
         artist_in.returnPressed.connect(fetch)
 
-        def apply_in_thread(action, ok_msg):
+        def apply_in_thread(kind, cand, ok_msg):
+            # Lewat handler GUI: lagu aktif dijeda + source dilepas dulu
+            # agar file tidak terkunci Windows (WinError 5), lalu dimuat
+            # ulang di posisi yang sama setelah penulisan selesai.
             set_busy(True)
             status.setText("Menerapkan metadata…")
-            def work():
-                try:
-                    action()
-                    self.sig.metadata_apply_done.emit(
-                        {"ok": True, "msg": ok_msg, "song": song})
-                except Exception as e:
-                    self.sig.metadata_apply_done.emit(
-                        {"ok": False, "msg": f"Gagal: {e}", "song": song})
-            threading.Thread(target=work, daemon=True).start()
+            self.on_metadata_write_ready(
+                {"song": song, "kind": kind, "cand": cand, "ok_msg": ok_msg})
 
         def apply_selected(item=None):
             item = item or lst.currentItem()
@@ -1514,7 +1712,7 @@ class MainWindow(QMainWindow):
                 status.setText("Pilih dulu salah satu kandidat dari daftar.")
                 return
             c = item.data(Qt.UserRole)
-            apply_in_thread(lambda: embed_metadata(song["path"], c),
+            apply_in_thread("embed", c,
                             f"Metadata diterapkan: {c['title']} — {c['artist']}. "
                             "Lirik dicari ulang.")
         lst.itemDoubleClicked.connect(apply_selected)
@@ -1541,14 +1739,9 @@ class MainWindow(QMainWindow):
                     return
                 cand = dict(cand, title=title, artist=artist,
                             clear_fields=["TALB", "TDRC", "TCON", "TRCK"])
-                try:
-                    embed_metadata(song["path"], cand)
-                    self.sig.metadata_apply_done.emit(
-                        {"ok": True, "song": song,
-                         "msg": "Cover diganti thumbnail YouTube. Lirik dicari ulang."})
-                except Exception as e:
-                    self.sig.metadata_apply_done.emit(
-                        {"ok": False, "song": song, "msg": f"Gagal: {e}"})
+                self.sig.metadata_write_ready.emit(
+                    {"song": song, "kind": "embed", "cand": cand,
+                     "ok_msg": "Cover diganti thumbnail YouTube. Lirik dicari ulang."})
             threading.Thread(target=work, daemon=True).start()
         btn_yt.clicked.connect(youtube_only)
 
@@ -1556,8 +1749,7 @@ class MainWindow(QMainWindow):
             if QMessageBox.question(dlg, "Hapus Metadata",
                     "Hapus semua metadata dan cover lagu ini?") != QMessageBox.Yes:
                 return
-            apply_in_thread(lambda: clear_metadata(song["path"]),
-                            "Metadata dan cover dihapus.")
+            apply_in_thread("clear", None, "Metadata dan cover dihapus.")
         btn_clear.clicked.connect(clear_all)
 
         fetch()  # langsung cari kandidat begitu dialog terbuka
@@ -1581,14 +1773,14 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _lyrics_from_state(saved):
         if not saved: return None
-        return {"synced": [(int(t), x) for t, x in saved.get("synced") or []],
+        return core.sanitize_lyrics({"synced": [(int(t), x) for t, x in saved.get("synced") or []],
                 "plain": saved.get("plain") or "",
                 "romaji": [(int(t), x) for t, x in saved["romaji"]]
                           if saved.get("romaji") else None,
                 "title": saved.get("title"), "artist": saved.get("artist"),
                 "album": saved.get("album"),
                 "candidate_id": saved.get("candidate_id"),
-                "is_romaji": bool(saved.get("is_romaji"))}
+                "is_romaji": bool(saved.get("is_romaji"))})
 
     def fetch_lyrics_async(self):
         if not self.current: return
@@ -1698,8 +1890,57 @@ class MainWindow(QMainWindow):
             "Tidak ada kandidat. Coba ubah judul/artis lalu Cari Kandidat lagi.")
         if cands: lst.setCurrentRow(0)
 
+    def _lyric_manual_scroll(self):
+        self._lyric_autoscroll_pause_until = time.monotonic() + 6.0
+
+    def eventFilter(self, obj, event):
+        try:
+            from PySide6.QtCore import QEvent
+            if hasattr(self, "lyric_list") and obj is self.lyric_list.viewport() \
+                    and event.type() == QEvent.Wheel:
+                self._lyric_manual_scroll()
+        except Exception:
+            pass
+        return super().eventFilter(obj, event)
+
     def set_lyric_mode(self, mode):
         self.lyric_mode = mode; self.persist(); self.render_lyrics()
+
+    def seek_to_lyric(self, item):
+        """Klik satu baris lirik (asli/romaji+terjemahan satu item):
+        lagu langsung mutar dari timestamp baris itu."""
+        t = item.data(Qt.UserRole) if item is not None else None
+        if t is None:
+            return
+        t = int(t)
+        # batalkan crossfade yang sedang jalan agar seek tidak ditimpa player2
+        if getattr(self, "_fading", False):
+            self._fading = False
+            try:
+                self._fade_timer.stop(); self.player2.stop()
+                self.audio.setVolume(self.volume.value()/100.0 if hasattr(self, "volume") else 0.8)
+            except Exception:
+                pass
+        self._lyric_autoscroll_pause_until = time.monotonic() + 3.0
+        self.lyric_list.setCurrentItem(item)
+        self.lyric_list.scrollToItem(item, QListWidget.PositionAtCenter)
+        if self.player.isSeekable():
+            self.player.setPosition(t)
+        else:
+            self._pending_lyric_seek = t
+        if self.player.playbackState() != QMediaPlayer.PlayingState:
+            self.player.play()
+        # verifikasi seek benar-benar mendarat; ulangi sekali bila backend mengabaikannya
+        QTimer.singleShot(700, lambda tt=t: self._verify_lyric_seek(tt))
+
+    def _verify_lyric_seek(self, t):
+        try:
+            if abs(self.player.position() - t) > 2500 and self.player.isSeekable():
+                self.player.setPosition(t)
+                if self.player.playbackState() != QMediaPlayer.PlayingState:
+                    self.player.play()
+        except Exception:
+            pass
 
     def render_lyrics(self):
         if not hasattr(self, "lyric_list"): return
@@ -1739,6 +1980,8 @@ class MainWindow(QMainWindow):
             else self.lyrics["synced"]
         idx = core.active_line(lines, pos)
         if idx < 0: return
+        if time.monotonic() < getattr(self, "_lyric_autoscroll_pause_until", 0):
+            return  # user sedang scroll/baru klik baris jauh: jangan tarik kembali
         row = idx + 6
         if self.lyric_list.currentRow() != row:
             self.lyric_list.setCurrentRow(row)
@@ -1965,9 +2208,9 @@ class MainWindow(QMainWindow):
         if self.lyric_translation == "off" or not self.lyrics \
                 or not self.lyrics.get("synced") or not self.current:
             return
-        lines = self.lyrics["romaji"] if (self.lyric_mode == "romaji"
-                                          and self.lyrics.get("romaji")) \
-            else self.lyrics["synced"]
+        # Terjemahan selalu dari lirik asli; tampilan: atas Asli/Romaji
+        # sesuai mode, bawahnya terjemahan pilihan user.
+        lines = self.lyrics["synced"]
         target, path = self.lyric_translation, self.current["path"]
         cache = self.translation_cache
         def work():

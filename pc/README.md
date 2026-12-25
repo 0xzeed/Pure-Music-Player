@@ -11,22 +11,32 @@ player bar bawah, pasangan versi Android-nya.
 - **Search online**: cari lagu pakai yt-dlp, klik dua kali hasil untuk download MP3
   (kualitas Hemat/Standar/Tertinggi di Settings), metadata+cover resmi otomatis ditanam
 - **Library & Local Tracks**: pindai folder musik, cari lokal, sortir nama/artis/album/durasi
+<<<<<<< HEAD
 - **Downloads**: progress download terlihat (persen + bar + kecepatan, bisa
   dibatalkan), folder tujuan tampil jelas (default `Music/PureMusicPlayer`),
   tombol **Buka Folder Download** dan **Ganti Folder**, hasil selesai langsung
   masuk library dan tampil beserta path-nya; ada notifikasi toast selesai/gagal
 - **Favorites, Playlists, Queue** (antrian, putar berikutnya)
 - Player bar di bawah **selalu tampil** di semua halaman
+=======
+- **Downloads, Favorites, Playlists, Queue** (antrian, putar berikutnya)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 - **Player bar bawah selalu tampil**: cover+judul kiri, kontrol tengah
   (shuffle/prev/play/next/repeat), seekbar bisa digeser/ketuk, volume kanan
 - **Keyboard**: Spasi = play/pause, ←/→ = lagu sebelum/berikutnya
 - **Lyrics**: lirik sinkron LRCLIB, baris aktif di tengah layar, pilihan Asli/Romaji
+<<<<<<< HEAD
   untuk lagu Jepang (kanji umum ikut diromajikan). Lirik salah? Klik
   **"Lirik salah? Pilih lirik"** (atau klik kanan lagu → "Pilih Lirik…") untuk
   memilih dari daftar kandidat LRCLIB — ada label ROMAJI, pencarian manual
   judul/artis, dan pilihan disimpan per lagu
 - **Metadata**: otomatis iTunes/Deezer, atau klik kanan lagu → "Pilih Metadata…"
 - **Settings**: warna aksen, tema gelap/terang, kualitas download, folder download, sleep timer
+=======
+  untuk lagu Jepang (kanji umum ikut diromajikan)
+- **Metadata**: otomatis iTunes/Deezer, atau klik kanan lagu → "Pilih Metadata…"
+- **Settings**: warna aksen, tema gelap/terang, kualitas download, sleep timer
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 - Belum ada: equalizer (QMediaPlayer tidak menyediakan EQ), crossfade, widget
 
 ## Cara menjalankan (tanpa exe)

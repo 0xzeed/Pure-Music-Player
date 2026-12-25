@@ -5,7 +5,11 @@ import java.util.*;
     yt-dlp itself needs a Python runtime, which Android does not ship; this is the native equivalent. */
 public class Online {
     public static class Result{public String title,artist,videoId,thumb,duration;}
+<<<<<<< HEAD
     static final String KEY=""; // isi dari local.properties, jangan commit key
+=======
+    static final String KEY="";
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
     static final String[] PIPED={"https://pipedapi.kavin.rocks","https://api.piped.yt","https://pipedapi.adminforge.de","https://pipedapi-libre.kavin.rocks","https://api.piped.private.coffee","https://pipedapi.darkness.services"};
     public static List<Result> search(String query) throws Exception {
         String body="{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20241201.00.00\",\"hl\":\"en\"}},\"query\":"+JSONObject.quote(query)+"}";

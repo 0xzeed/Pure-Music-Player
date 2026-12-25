@@ -7,12 +7,20 @@ import os, sys, json, random, shutil, threading
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl, QTimer, QSize, Signal, QObject
+<<<<<<< HEAD
 from PySide6.QtGui import QPixmap, QImage, QShortcut, QKeySequence, QAction, QDesktopServices, QIcon
+=======
+from PySide6.QtGui import QPixmap, QImage, QShortcut, QKeySequence, QAction
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QListWidgetItem, QLabel, QPushButton, QLineEdit, QSlider, QStackedWidget,
     QScrollArea, QFrame, QMenu, QMessageBox, QFileDialog, QInputDialog, QComboBox,
+<<<<<<< HEAD
     QDialog, QCheckBox, QGridLayout, QProgressBar, QSizePolicy)
+=======
+    QDialog, QCheckBox, QGridLayout)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 
 import core
 
@@ -106,10 +114,15 @@ def embed_metadata(path, cand):
 
 class Signals(QObject):
     search_done = Signal(list)
+<<<<<<< HEAD
     download_done = Signal(object)     # {key, path, msg, ok}
     download_progress = Signal(object) # {key, title, percent, status, speed, eta}
     lyrics_done = Signal(object)
     lyrics_candidates_done = Signal(object)  # {path, candidates}
+=======
+    download_done = Signal(str, str)   # path, pesan
+    lyrics_done = Signal(object)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
     status = Signal(str)
 
 class SongCard(QFrame):
@@ -157,6 +170,7 @@ class MainWindow(QMainWindow):
         self.folders = self.state.get("folders", [str(Path.home() / "Music")])
         self.shuffle = False; self.repeat = 0  # 0 off 1 all 2 one
         self.lyrics = None; self.lyric_mode = self.state.get("lyric_mode", "asli")
+<<<<<<< HEAD
         # Pilihan lirik manual per path lagu: tidak ditimpa pencarian otomatis.
         self.lyric_choices = self.state.get("lyric_choices", {})
         self._lyric_dialog = None
@@ -165,14 +179,20 @@ class MainWindow(QMainWindow):
         self.current_page = "home"
         self._showing_page = False
         self._toast = None
+=======
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         self.sleep_timer = QTimer(self); self.sleep_timer.setSingleShot(True)
         self.sleep_timer.timeout.connect(lambda: (self.player.pause(), self.set_status("Sleep timer: musik berhenti.")))
         self.sig = Signals()
         self.sig.search_done.connect(self.show_search_results)
         self.sig.download_done.connect(self.on_download_done)
+<<<<<<< HEAD
         self.sig.download_progress.connect(self.on_download_progress)
         self.sig.lyrics_done.connect(self.on_lyrics)
         self.sig.lyrics_candidates_done.connect(self.on_lyric_candidates)
+=======
+        self.sig.lyrics_done.connect(self.on_lyrics)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         self.sig.status.connect(self.set_status)
 
         self.player = QMediaPlayer(self)
@@ -212,15 +232,21 @@ class MainWindow(QMainWindow):
         sl.addWidget(self.status_label)
         body.addWidget(side)
 
+<<<<<<< HEAD
         # Area kanan: halaman bertumpuk. Ukuran vertikal diabaikan agar
         # konten halaman yang tinggi tidak mendorong player bar keluar layar.
         self.pages = QStackedWidget()
         self.pages.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         self.pages.setMinimumHeight(0)
+=======
+        # Area kanan: halaman bertumpuk
+        self.pages = QStackedWidget()
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         self.page_widgets = {}
         for name in ("home", "search", "library", "playlists", "favorites", "local",
                      "downloads", "queue", "lyrics", "settings"):
             w = QWidget(); w.setLayout(QVBoxLayout()); w.layout().setContentsMargins(28, 22, 28, 22)
+<<<<<<< HEAD
             w.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
             w.setMinimumHeight(0)
             self.page_widgets[name] = w; self.pages.addWidget(w)
@@ -228,6 +254,12 @@ class MainWindow(QMainWindow):
         outer.addLayout(body, 1)
         self.player_bar = self.build_player_bar()
         outer.addWidget(self.player_bar, 0)  # selalu tampil di semua halaman
+=======
+            self.page_widgets[name] = w; self.pages.addWidget(w)
+        body.addWidget(self.pages, 1)
+        outer.addLayout(body, 1)
+        outer.addWidget(self.build_player_bar())
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 
         # Shortcut keyboard: spasi play/pause, panah kiri/kanan prev/next (saat tidak mengetik)
         QShortcut(QKeySequence("Space"), self, activated=self.toggle_play)
@@ -314,6 +346,7 @@ class MainWindow(QMainWindow):
 
     def set_status(self, msg): self.status_label.setText(msg)
 
+<<<<<<< HEAD
     def show_toast(self, msg):
         """Notifikasi kecil melayang di kanan bawah, hilang sendiri."""
         if self._toast is None:
@@ -331,6 +364,8 @@ class MainWindow(QMainWindow):
         self._toast.show(); self._toast.raise_()
         self._toast_timer.start(5000)
 
+=======
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
     # ---------------- halaman ----------------
     def clear_page(self, name):
         lay = self.page_widgets[name].layout()
@@ -351,15 +386,23 @@ class MainWindow(QMainWindow):
             s = QLabel(sub); s.setStyleSheet("color:#b3b3b3;"); lay.addWidget(s)
         lay.addSpacing(10)
 
+<<<<<<< HEAD
     def song_list_widget(self, songs, show_path=False):
+=======
+    def song_list_widget(self, songs):
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         lst = QListWidget()
         for s in songs:
             fav = "♥ " if s["path"] in self.favorites else ""
             dur = core.fmt_ms(s["duration"] * 1000) if s.get("duration") else ""
+<<<<<<< HEAD
             text = f"{fav}{s['title']}   —   {s['artist'] or 'Tidak diketahui'}    {dur}"
             if show_path: text += f"\n📁 {s['path']}"
             item = QListWidgetItem(text)
             item.setToolTip(s["path"])
+=======
+            item = QListWidgetItem(f"{fav}{s['title']}   —   {s['artist'] or 'Tidak diketahui'}    {dur}")
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
             item.setData(Qt.UserRole, s); lst.addItem(item)
         lst.itemDoubleClicked.connect(lambda it: self.play_from(songs, songs.index(it.data(Qt.UserRole))))
         lst.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -381,6 +424,7 @@ class MainWindow(QMainWindow):
         row.addStretch(1); scroll.setWidget(inner); lay.addWidget(scroll)
 
     def show_page(self, name):
+<<<<<<< HEAD
         if self._showing_page: return
         self._showing_page = True
         try:
@@ -401,6 +445,15 @@ class MainWindow(QMainWindow):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inner = QWidget(); lay = QVBoxLayout(inner)
         scroll.setWidget(inner); outer.addWidget(scroll, 1)
+=======
+        for i, (_, key) in enumerate(self.nav_items):
+            if key == name: self.nav.setCurrentRow(i)
+        self.pages.setCurrentWidget(self.page_widgets[name])
+        getattr(self, "page_" + name)()
+
+    def page_home(self):
+        lay = self.clear_page("home")
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         self.heading(lay, "Browse", "Selamat datang di Pure Music Player")
         chips = QHBoxLayout()
         for label, page in [("Semua", "local"), ("Favorit", "favorites"), ("Playlist", "playlists"),
@@ -426,8 +479,12 @@ class MainWindow(QMainWindow):
         btn = QPushButton("Cari"); btn.clicked.connect(self.do_search)
         row.addWidget(self.search_input, 1); row.addWidget(btn); lay.addLayout(row)
         self.search_results = QListWidget(); lay.addWidget(self.search_results, 1)
+<<<<<<< HEAD
         hint = QLabel(f"Klik dua kali hasil untuk download ke {self.download_dir}. "
                       "Progress-nya terlihat di halaman Downloads.")
+=======
+        hint = QLabel("Klik dua kali hasil untuk download. Hasil download masuk ke Downloads & Library.")
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         hint.setStyleSheet("color:#b3b3b3;font-size:12px;"); lay.addWidget(hint)
 
     def page_library(self):
@@ -473,6 +530,7 @@ class MainWindow(QMainWindow):
 
     def page_downloads(self):
         lay = self.clear_page("downloads")
+<<<<<<< HEAD
         self.heading(lay, "Downloads", f"Folder tujuan: {self.download_dir}")
         row = QHBoxLayout()
         b_open = QPushButton("📂 Buka Folder Download"); b_open.clicked.connect(self.open_download_folder)
@@ -505,6 +563,12 @@ class MainWindow(QMainWindow):
             lay.addWidget(QLabel("Belum ada hasil download. Cari lagu di Search, "
                                  "klik dua kali untuk mengunduh ke folder di atas."))
         lay.addWidget(self.song_list_widget(songs, show_path=True), 1)
+=======
+        self.heading(lay, "Downloads", str(DOWNLOAD_DIR))
+        songs = [s for s in self.songs if str(DOWNLOAD_DIR) in s["path"]]
+        if not songs: lay.addWidget(QLabel("Belum ada hasil download. Cari lagu di Search."))
+        lay.addWidget(self.song_list_widget(songs), 1)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 
     def page_favorites(self):
         lay = self.clear_page("favorites")
@@ -561,6 +625,7 @@ class MainWindow(QMainWindow):
         self.btn_lyric_asli = QPushButton("Asli"); self.btn_lyric_romaji = QPushButton("Romaji")
         self.btn_lyric_asli.clicked.connect(lambda: self.set_lyric_mode("asli"))
         self.btn_lyric_romaji.clicked.connect(lambda: self.set_lyric_mode("romaji"))
+<<<<<<< HEAD
         row.addWidget(self.btn_lyric_asli); row.addWidget(self.btn_lyric_romaji)
         self.btn_choose_lyrics = QPushButton("Lirik salah? Pilih lirik")
         self.btn_choose_lyrics.setEnabled(self.current is not None)
@@ -575,6 +640,10 @@ class MainWindow(QMainWindow):
                            f"{ch.get('artist') or ''}"
                            + ("  [ROMAJI]" if ch.get("is_romaji") else ""))
             info.setStyleSheet("color:#b3b3b3;font-size:12px;"); lay.addWidget(info)
+=======
+        row.addWidget(self.btn_lyric_asli); row.addWidget(self.btn_lyric_romaji); row.addStretch(1)
+        lay.addLayout(row)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         self.lyric_list = QListWidget()
         self.lyric_list.setStyleSheet("QListWidget{font-size:19px;} QListWidget::item{padding:10px;color:#8a8a8a;}"
                                       f"QListWidget::item:selected{{color:white;font-weight:bold;background:transparent;}}")
@@ -605,6 +674,7 @@ class MainWindow(QMainWindow):
         row("Sleep timer", sleep)
         folder_btn = QPushButton("Tambah Folder Musik"); folder_btn.clicked.connect(self.add_folder)
         row("Folder library", folder_btn)
+<<<<<<< HEAD
         dl_label = QLabel(str(self.download_dir)); dl_label.setWordWrap(True)
         dl_label.setStyleSheet("color:#b3b3b3;font-size:12px;")
         row("Folder download", dl_label)
@@ -613,6 +683,8 @@ class MainWindow(QMainWindow):
         b_change = QPushButton("Ganti Folder Download…"); b_change.clicked.connect(self.change_download_folder)
         dl_row.addWidget(b_open); dl_row.addWidget(b_change); dl_row.addStretch(1)
         lay.addLayout(dl_row)
+=======
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         meta_btn = QPushButton("Lengkapi Metadata Lagu Ini"); meta_btn.clicked.connect(
             lambda: self.choose_metadata(self.current) if self.current else self.set_status("Putar lagu dulu."))
         row("Metadata & cover", meta_btn)
@@ -623,7 +695,11 @@ class MainWindow(QMainWindow):
     # ---------------- library ----------------
     def scan_library(self):
         found = {}
+<<<<<<< HEAD
         for folder in self.folders + [str(self.download_dir)]:
+=======
+        for folder in self.folders + [str(DOWNLOAD_DIR)]:
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
             p = Path(folder)
             if not p.exists(): continue
             for f in p.rglob("*"):
@@ -648,9 +724,13 @@ class MainWindow(QMainWindow):
     def persist(self):
         self.state.update(favorites=sorted(self.favorites), playlists=self.playlists,
                           folders=self.folders, accent=self.accent, dark=self.dark,
+<<<<<<< HEAD
                           lyric_mode=self.lyric_mode,
                           lyric_choices=self.lyric_choices,
                           download_dir=str(self.download_dir))
+=======
+                          lyric_mode=self.lyric_mode)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         save_state(self.state)
 
     # ---------------- pemutaran ----------------
@@ -754,7 +834,10 @@ class MainWindow(QMainWindow):
         for name in self.playlists:
             sub.addAction(name, lambda n=name: self.add_to_playlist(n, song))
         sub.addAction("+ Playlist Baru…", lambda: self.new_playlist_with(song))
+<<<<<<< HEAD
         menu.addAction("Pilih Lirik…", lambda: self.choose_lyrics(song))
+=======
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         menu.addAction("Pilih Metadata…", lambda: self.choose_metadata(song))
         menu.addAction("Lengkapi Metadata Otomatis", lambda: self.auto_metadata(song))
         menu.exec(pos)
@@ -799,6 +882,7 @@ class MainWindow(QMainWindow):
         self.search_results.itemDoubleClicked.connect(lambda it: self.download(it.data(Qt.UserRole)))
         self.set_status(f"{len(results)} hasil. Klik dua kali untuk download.")
 
+<<<<<<< HEAD
     # ---- folder download ----
     def open_download_folder(self):
         self.download_dir.mkdir(parents=True, exist_ok=True)
@@ -892,12 +976,23 @@ class MainWindow(QMainWindow):
         self.show_toast(f"⬇ Mengunduh {result['title']}\nke {dest}\n"
                         "Progress di halaman Downloads.")
         self._mark_search_item(self.downloads[key])
+=======
+    def download(self, result):
+        DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        quality = self.state.get("quality", "Tertinggi")
+        abr = {"Hemat (±96 kbps)": "96", "Standar (±192 kbps)": "192"}.get(quality, "0")
+        self.set_status(f"Mengunduh {result['title']}…")
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         def work():
             try:
                 import yt_dlp
                 opts = {"format": "bestaudio/best", "quiet": True, "no_warnings": True,
+<<<<<<< HEAD
                         "outtmpl": str(dest / "%(title)s.%(ext)s"),
                         "progress_hooks": [self._progress_hook(key, result["title"])],
+=======
+                        "outtmpl": str(DOWNLOAD_DIR / "%(title)s.%(ext)s"),
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
                         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
                                             "preferredquality": abr},
                                            {"key": "FFmpegMetadata"}, {"key": "EmbedThumbnail"}],
@@ -908,14 +1003,19 @@ class MainWindow(QMainWindow):
                 with yt_dlp.YoutubeDL(opts) as ydl:
                     info = ydl.extract_info(result["url"], download=True)
                     path = Path(ydl.prepare_filename(info)).with_suffix(".mp3")
+<<<<<<< HEAD
                 if self.downloads.get(key, {}).get("cancel"):
                     raise Exception("Dibatalkan pengguna")
+=======
+                # metadata resmi iTunes/Deezer menimpa thumbnail YouTube bila ketemu
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
                 try:
                     artist, title = core.split_artist_title(result["title"])
                     cands = core.metadata_candidates(artist or result["uploader"], title,
                                                      result.get("duration") or 0)
                     if cands and path.exists(): embed_metadata(path, cands[0])
                 except Exception: pass
+<<<<<<< HEAD
                 self.sig.download_done.emit({"key": key, "path": str(path), "ok": True,
                     "msg": f"✅ Selesai download: {path.name}\n📁 {path}"})
             except Exception as e:
@@ -946,6 +1046,17 @@ class MainWindow(QMainWindow):
         self.scan_library()  # lagu langsung masuk library
         if self.current_page in ("downloads", "home", "library", "local"):
             self.show_page(self.current_page)
+=======
+                self.sig.download_done.emit(str(path), f"Selesai: {path.name}")
+            except Exception as e:
+                hint = "" if find_ffmpeg_dir() else \
+                    " ffmpeg tidak ditemukan: jalankan fetch_ffmpeg.py (atau build_exe.bat) dulu."
+                self.sig.download_done.emit("", f"Download gagal: {e}.{hint}")
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_download_done(self, path, msg):
+        self.set_status(msg); self.scan_library()
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 
     # ---------------- metadata manual ----------------
     def auto_metadata(self, song):
@@ -958,7 +1069,11 @@ class MainWindow(QMainWindow):
                     self.sig.status.emit(f"Metadata dilengkapi: {cands[0]['title']} — {cands[0]['artist']}")
                 except Exception as e: self.sig.status.emit(f"Gagal menanam metadata: {e}")
             else: self.sig.status.emit("Metadata tidak ditemukan.")
+<<<<<<< HEAD
             self.sig.status.emit(self.status_label.text())
+=======
+            self.sig.download_done.emit("", self.status_label.text())
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         threading.Thread(target=work, daemon=True).start()
 
     def choose_metadata(self, song):
@@ -986,7 +1101,10 @@ class MainWindow(QMainWindow):
             if not item: return
             try:
                 embed_metadata(song["path"], item.data(Qt.UserRole))
+<<<<<<< HEAD
                 self.lyric_choices.pop(song["path"], None); self.persist()
+=======
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
                 self.set_status("Metadata diterapkan. Lirik dicari ulang.")
                 self.scan_library()
                 if self.current and self.current["path"] == song["path"]:
@@ -998,6 +1116,7 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     # ---------------- lirik ----------------
+<<<<<<< HEAD
     @staticmethod
     def _lyrics_to_state(data):
         """Dict lirik -> JSON-able untuk disimpan sebagai pilihan manual."""
@@ -1030,6 +1149,11 @@ class MainWindow(QMainWindow):
             # Pilihan manual dipakai apa adanya, tidak dicari ulang otomatis.
             self.sig.lyrics_done.emit(self._lyrics_from_state(saved))
             return
+=======
+    def fetch_lyrics_async(self):
+        if not self.current: return
+        song = dict(self.current)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
         def work():
             data = core.fetch_lyrics(song["artist"], song["title"], song["duration"])
             self.sig.lyrics_done.emit(data)
@@ -1039,6 +1163,7 @@ class MainWindow(QMainWindow):
         self.lyrics = data
         if hasattr(self, "lyric_list"): self.render_lyrics()
 
+<<<<<<< HEAD
     # ---- pilih lirik manual ----
     def choose_lyrics(self, song):
         if not song:
@@ -1128,6 +1253,8 @@ class MainWindow(QMainWindow):
             "Tidak ada kandidat. Coba ubah judul/artis lalu Cari Kandidat lagi.")
         if cands: lst.setCurrentRow(0)
 
+=======
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
     def set_lyric_mode(self, mode):
         self.lyric_mode = mode; self.persist(); self.render_lyrics()
 
@@ -1137,12 +1264,17 @@ class MainWindow(QMainWindow):
         if not self.lyrics or not self.lyrics.get("synced"):
             self.lyric_list.addItem("Lirik sinkron tidak ditemukan untuk lagu ini.")
             if self.lyrics and self.lyrics.get("plain"):
+<<<<<<< HEAD
                 plain = self.lyrics["plain"]
                 if self.lyric_mode == "romaji" and core.is_japanese(plain):
                     plain = "\n".join(core.to_romaji(x) for x in plain.splitlines())
                 for line in plain.splitlines():
                     it = QListWidgetItem(line); it.setTextAlignment(Qt.AlignCenter)
                     self.lyric_list.addItem(it)
+=======
+                for line in self.lyrics["plain"].splitlines():
+                    self.lyric_list.addItem(line)
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
             return
         lines = self.lyrics["synced"]
         if self.lyric_mode == "romaji" and self.lyrics.get("romaji"):
@@ -1170,6 +1302,7 @@ class MainWindow(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
+<<<<<<< HEAD
     _icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.ico")
     if not os.path.exists(_icon):
         _icon = os.path.join(getattr(sys, "_MEIPASS", ""), "icon.ico")
@@ -1181,6 +1314,8 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PureMusic.Player")
         except Exception:
             pass
+=======
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
     app.setApplicationName("Pure Music Player")
     win = MainWindow(); win.show()
     sys.exit(app.exec())

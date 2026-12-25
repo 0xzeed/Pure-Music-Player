@@ -105,6 +105,7 @@ def http_json(url, timeout=15):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
+<<<<<<< HEAD
 ROMAJI_WORDS = re.compile(
     r"\b(no|ni|wa|ga|wo|kimi|boku|watashi|yoru|sora|kokoro|yume|ai|namida|hikari|"
     r"uta|koe|hoshi|hana|ame|kaze|umi|ashita|kyou|sekai|mirai|kotoba|kimochi|"
@@ -243,6 +244,35 @@ def fetch_lyrics(artist, title, duration_s=0):
     asli = [c for c in cands if not c["is_romaji"]]
     best = (asli or cands)[0]
     return lyrics_from_candidate(best, cands)
+=======
+def fetch_lyrics(artist, title, duration_s=0):
+    """LRCLIB: kembalikan dict {synced:[(ms,teks)], plain, romaji_synced} atau None."""
+    q = urllib.parse.urlencode({"track_name": title, "artist_name": artist})
+    try: results = http_json("https://lrclib.net/api/search?" + q)
+    except Exception:
+        try: results = http_json("https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": f"{artist} {title}"}))
+        except Exception: return None
+    if not results: return None
+    def score(r):
+        s = 0
+        if r.get("syncedLyrics"): s += 5
+        if duration_s and r.get("duration"): s -= abs(r["duration"] - duration_s) / 10.0
+        if artist and artist.lower() in (r.get("artistName") or "").lower(): s += 3
+        return s
+    results.sort(key=score, reverse=True)
+    best = results[0]
+    synced = parse_lrc(best.get("syncedLyrics") or "")
+    romaji = None
+    if synced and is_japanese(" ".join(t for _, t in synced[:5])):
+        for r in results:
+            txt = r.get("syncedLyrics") or ""
+            if txt and not is_japanese(txt) and re.search(r"\b(no|ni|wa|ga|wo|kimi|yoru|sora)\b", txt.lower()):
+                romaji = parse_lrc(txt); break
+        if not romaji:
+            romaji = [(t, to_romaji(x)) for t, x in synced]
+    return {"synced": synced, "plain": best.get("plainLyrics") or "", "romaji": romaji,
+            "title": best.get("trackName"), "artist": best.get("artistName")}
+>>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 
 def metadata_candidates(artist, title, duration_s=0):
     """Kandidat iTunes + Deezer, terurut skor."""

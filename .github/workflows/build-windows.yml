@@ -1,0 +1,44 @@
+# Build PureMusicPlayer.exe otomatis di GitHub (Windows) setiap push
+# yang mengubah folder pc/, atau manual dari tab Actions.
+# Hasilnya bisa diunduh di tab Actions > run terakhir > Artifacts.
+name: Build Windows EXE
+
+"on":
+  push:
+    paths:
+      - "pc/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: pc
+    steps:
+      - name: Ambil kode repo
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependensi
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Unduh ffmpeg resmi untuk dibundel
+        run: python fetch_ffmpeg.py
+
+      - name: Build PureMusicPlayer.exe
+        run: python -m PyInstaller --noconfirm PureMusicPlayer.spec
+
+      - name: Upload exe sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PureMusicPlayer-Windows
+          path: pc/dist/PureMusicPlayer.exe
+          if-no-files-found: error

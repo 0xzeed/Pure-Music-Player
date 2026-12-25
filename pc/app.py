@@ -14,7 +14,7 @@ from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QListWidgetItem, QLabel, QPushButton, QLineEdit, QSlider, QStackedWidget,
     QScrollArea, QFrame, QMenu, QMessageBox, QFileDialog, QInputDialog, QComboBox,
-    QDialog, QCheckBox, QGridLayout, QProgressBar, QSizePolicy)
+    QDialog, QCheckBox, QGridLayout, QProgressBar, QSizePolicy, QSystemTrayIcon)
 
 import core
 
@@ -320,6 +320,10 @@ class MainWindow(QMainWindow):
         self.crossfade_sec = int(self.state.get("crossfade_sec", 0) or 0)
         self.lyric_translation = self.state.get("lyric_translation", "off")  # off|id-santai|id|en
         self.translation_cache = self.state.get("translation_cache", {})
+        self.tray_enabled = bool(self.state.get("tray_enabled", True))
+        self._quitting = False
+        self._tray_notified = False
+        self.tray = None
         self.translated_lines = None
         self._eq_rendering = set()
         self._fading = False
@@ -363,6 +367,7 @@ class MainWindow(QMainWindow):
         self._fade_timer.timeout.connect(self._fade_tick)
 
         self.build_ui()
+        self.setup_tray()
         _ic = app_icon()
         if not _ic.isNull(): self.setWindowIcon(_ic)
         self.apply_theme()
@@ -958,6 +963,13 @@ class MainWindow(QMainWindow):
         dark = QCheckBox("Tema gelap"); dark.setChecked(self.dark); dark.setMinimumHeight(40)
         dark.toggled.connect(lambda v: (setattr(self, "dark", v), self.apply_theme(), self.persist()))
         row(c1, "Tema", dark)
+        tray_cb = QCheckBox("Aktifkan tray / tutup ke tray")
+        tray_cb.setChecked(self.tray_enabled); tray_cb.setMinimumHeight(40)
+        tray_cb.toggled.connect(self.set_tray_enabled)
+        row(c1, "System tray", tray_cb)
+        note(c1, "Bila aktif, tombol X menyembunyikan aplikasi ke system tray "
+                 "seperti Spotify dan musik tetap jalan. Klik ikon tray untuk "
+                 "membuka lagi, klik kanan untuk Play/Pause, Next, Prev, Keluar.")
 
         c2 = card("Download & Library")
         quality = QComboBox(); quality.addItems(["Hemat (±96 kbps)", "Standar (±192 kbps)", "Tertinggi"])
@@ -1031,6 +1043,96 @@ class MainWindow(QMainWindow):
         row(c4, "Mini player melayang", mini_btn)
         cl.addStretch(1)
 
+
+    # ---------------- system tray (seperti Spotify) ----------------
+    def setup_tray(self):
+        self.tray = QSystemTrayIcon(self)
+        icon = app_icon()
+        if icon.isNull():
+            icon = make_icon("note", self.accent, 64)
+        self.tray.setIcon(icon)
+        self.tray.setToolTip("Pure Music Player")
+        menu = QMenu()
+        self._tray_play = QAction("Play", menu)
+        self._tray_play.triggered.connect(self.toggle_play)
+        act_next = QAction("Next", menu); act_next.triggered.connect(lambda: self.step(1))
+        act_prev = QAction("Prev", menu); act_prev.triggered.connect(lambda: self.step(-1))
+        act_open = QAction("Buka Pure Music Player", menu)
+        act_open.triggered.connect(self.show_from_tray)
+        act_quit = QAction("Keluar", menu); act_quit.triggered.connect(self.quit_app)
+        menu.addAction(self._tray_play); menu.addAction(act_next); menu.addAction(act_prev)
+        menu.addSeparator(); menu.addAction(act_open); menu.addSeparator()
+        menu.addAction(act_quit)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._tray_activated)
+        self._apply_tray_visibility()
+        self._update_tray()
+
+    def _apply_tray_visibility(self):
+        app = QApplication.instance()
+        if app is not None:
+            app.setQuitOnLastWindowClosed(not self.tray_enabled)
+        if self.tray is not None:
+            if self.tray_enabled:
+                self.tray.show()
+            else:
+                self.tray.hide()
+
+    def set_tray_enabled(self, enabled):
+        self.tray_enabled = bool(enabled)
+        self._apply_tray_visibility()
+        self.persist()
+        self.set_status("System tray aktif. Tombol X akan menyembunyikan ke tray."
+                        if self.tray_enabled else
+                        "System tray mati. Tombol X akan menutup aplikasi.")
+
+    def _tray_activated(self, reason):
+        if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
+            if self.isVisible() and not self.isMinimized():
+                self.hide()
+            else:
+                self.show_from_tray()
+
+    def show_from_tray(self):
+        self.showNormal(); self.raise_(); self.activateWindow()
+
+    def quit_app(self):
+        self._quitting = True
+        if self.tray is not None:
+            self.tray.hide()
+        QApplication.instance().quit()
+
+    def _update_tray(self):
+        if getattr(self, "tray", None) is None:
+            return
+        playing = (hasattr(self, "player") and
+                   self.player.playbackState() == QMediaPlayer.PlayingState)
+        if hasattr(self, "_tray_play"):
+            self._tray_play.setText("Pause" if playing else "Play")
+        if getattr(self, "current", None):
+            self.tray.setToolTip(f"{self.current['title']} — "
+                                 f"{self.current.get('artist') or 'Pure Music Player'}")
+        else:
+            self.tray.setToolTip("Pure Music Player")
+
+    def closeEvent(self, event):
+        # X = sembunyi ke tray (musik tetap jalan) bila pengaturan aktif
+        # dan ikon tray benar-benar tampil, supaya user bisa membuka lagi.
+        if (self.tray_enabled and not self._quitting and self.tray is not None
+                and self.tray.isVisible()
+                and QSystemTrayIcon.isSystemTrayAvailable()):
+            event.ignore()
+            self.hide()
+            if not self._tray_notified:
+                self._tray_notified = True
+                self.tray.showMessage(
+                    "Pure Music Player",
+                    "Aplikasi berjalan di system tray. Klik ikonnya untuk membuka, "
+                    "klik kanan lalu Keluar untuk menutup.",
+                    QSystemTrayIcon.Information, 4000)
+            return
+        super().closeEvent(event)
+
     # ---------------- library ----------------
     def scan_library(self):
         found = {}
@@ -1065,7 +1167,8 @@ class MainWindow(QMainWindow):
                           eq_gains=self.eq_gains, eq_preset=self.eq_preset,
                           crossfade_sec=self.crossfade_sec,
                           lyric_translation=self.lyric_translation,
-                          translation_cache=self.translation_cache)
+                          translation_cache=self.translation_cache,
+                          tray_enabled=self.tray_enabled)
         save_state(self.state)
 
     # ---------------- pemutaran ----------------
@@ -1091,6 +1194,7 @@ class MainWindow(QMainWindow):
             self.bar_cover.setPixmap(QPixmap()); self.bar_cover.setText((self.current["title"][:1] or "♪").upper())
         self._refresh_icons()
         self.setWindowTitle(f"{self.current['title']} — Pure Music Player")
+        self._update_tray()
         self.lyrics = None; self.fetch_lyrics_async()
         self._sync_mini()
         self.maybe_render_eq(self.current)
@@ -1147,6 +1251,7 @@ class MainWindow(QMainWindow):
     def on_play_state(self, state):
         self._refresh_icons()
         self._sync_mini()
+        self._update_tray()
 
     def on_media_status(self, status):
         if self._metadata_writing:
@@ -1390,6 +1495,7 @@ class MainWindow(QMainWindow):
                 self.bar_cover.setPixmap(QPixmap())
                 self.bar_cover.setText((self.current["title"][:1] or "♪").upper())
             self.setWindowTitle(f"{self.current['title']} — Pure Music Player")
+            self._update_tray()
             self.lyrics = None; self.translated_lines = None
             self.fetch_lyrics_async(); self._sync_mini()
         if self.current_page in ("home", "library", "local", "favorites", "playlists"):

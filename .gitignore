@@ -23,10 +23,8 @@ build/
 pc/tools/
 tools/
 *.zip
-<<<<<<< HEAD
 
 local.properties
 *.keystore
 tools/
-=======
->>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
+

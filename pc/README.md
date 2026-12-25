@@ -9,35 +9,48 @@ player bar bawah, pasangan versi Android-nya.
 
 - **Home / Browse**: chip kategori, baris kartu "Made For You" dan "Terbaru Ditambahkan"
 - **Search online**: cari lagu pakai yt-dlp, klik dua kali hasil untuk download MP3
-  (kualitas Hemat/Standar/Tertinggi di Settings), metadata+cover resmi otomatis ditanam
+  (kualitas Hemat/Standar/Tertinggi di Settings), metadata+cover resmi otomatis ditanam.
+  Klik kanan lagu → **Pilih metadata…** untuk memilih kandidat iTunes/Deezer
+  sendiri (cover, album, tahun, durasi), pencarian manual judul/artis,
+  **Pakai thumbnail YouTube saja**, atau **Hapus metadata/cover**;
+  **Lengkapi metadata** untuk otomatis. Cache lirik lama dibersihkan setelah
+  metadata berubah agar lirik tidak ikut salah.
 - **Library & Local Tracks**: pindai folder musik, cari lokal, sortir nama/artis/album/durasi
-<<<<<<< HEAD
 - **Downloads**: progress download terlihat (persen + bar + kecepatan, bisa
   dibatalkan), folder tujuan tampil jelas (default `Music/PureMusicPlayer`),
   tombol **Buka Folder Download** dan **Ganti Folder**, hasil selesai langsung
   masuk library dan tampil beserta path-nya; ada notifikasi toast selesai/gagal
 - **Favorites, Playlists, Queue** (antrian, putar berikutnya)
 - Player bar di bawah **selalu tampil** di semua halaman
-=======
-- **Downloads, Favorites, Playlists, Queue** (antrian, putar berikutnya)
->>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 - **Player bar bawah selalu tampil**: cover+judul kiri, kontrol tengah
   (shuffle/prev/play/next/repeat), seekbar bisa digeser/ketuk, volume kanan
 - **Keyboard**: Spasi = play/pause, ←/→ = lagu sebelum/berikutnya
 - **Lyrics**: lirik sinkron LRCLIB, baris aktif di tengah layar, pilihan Asli/Romaji
-<<<<<<< HEAD
   untuk lagu Jepang (kanji umum ikut diromajikan). Lirik salah? Klik
   **"Lirik salah? Pilih lirik"** (atau klik kanan lagu → "Pilih Lirik…") untuk
   memilih dari daftar kandidat LRCLIB — ada label ROMAJI, pencarian manual
   judul/artis, dan pilihan disimpan per lagu
 - **Metadata**: otomatis iTunes/Deezer, atau klik kanan lagu → "Pilih Metadata…"
 - **Settings**: warna aksen, tema gelap/terang, kualitas download, folder download, sleep timer
-=======
-  untuk lagu Jepang (kanji umum ikut diromajikan)
-- **Metadata**: otomatis iTunes/Deezer, atau klik kanan lagu → "Pilih Metadata…"
-- **Settings**: warna aksen, tema gelap/terang, kualitas download, sleep timer
->>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
-- Belum ada: equalizer (QMediaPlayer tidak menyediakan EQ), crossfade, widget
+- **Equalizer** 5 band (60 Hz–14 kHz, ±12 dB) + preset Flat/Bass/Treble/Vokal/
+  Rock/Pop/Jazz/Klasik di Settings. Jujur: QMediaPlayer tidak punya EQ
+  langsung, jadi lagu dirender ulang sebentar memakai filter ffmpeg lalu
+  diputar dari hasil render (posisi dipertahankan, hasil di-cache);
+  Flat = file asli tanpa render
+- **Crossfade** 0/3/6/10 detik antar lagu (Settings)
+- **Kontrol media Windows**: tombol media keyboard (play/pause/next/prev/stop)
+  didaftarkan global di Windows, judul lagu tampil di taskbar/thumbnail.
+  Panel media Windows (SMTC) penuh belum terhubung ke pemutar Qt —
+  paket `winsdk` terdeteksi bila terpasang, tapi kontrol utamanya media keys
+- **Mini player melayang** always-on-top (tombol **Mini** di player bar):
+  cover, judul, prev/play/next, tutup untuk kembali
+- **Sinkron playlist Android–PC**: Ekspor/Impor JSON di Settings, format sama
+  dengan cadangan Android v12 (`pure-music-backup.json`, gabung/ganti semua).
+  Catatan: favorit/playlist berisi path/URI, lagu di perangkat lain perlu
+  path yang cocok agar langsung terbaca
+- **Lirik terjemahan** Indonesia/English di halaman Lyrics (MyMemory gratis
+  tanpa key, hasil di-cache, tampil di bawah baris asli/romaji). Kuota
+  gratis MyMemory terbatas per hari; bila habis, baris asli tetap tampil
 
 ## Cara menjalankan (tanpa exe)
 
@@ -77,7 +90,12 @@ player bar bawah, pasangan versi Android-nya.
   di folder `pc` (butuh internet sekali, ±120 MB), atau build ulang dengan
   `build_exe.bat` agar ffmpeg terbundel di exe.
 - Lagu tidak bersuara → cek volume di player bar kanan bawah dan output audio Windows.
-- yt-dlp error 403 → perbarui: `pip install -U yt-dlp` lalu build ulang exe.
+- yt-dlp error 403 → aplikasi otomatis mencoba client YouTube lain
+  (default → mweb,web → android_vr,ios,web_safari,web).
+  yt-dlp **tidak** diperbarui otomatis; update hanya lewat tombol manual
+  **Update yt-dlp** di Settings (versi saat ini ditampilkan di sana).
+  Bila tetap 403: pilih versi/upload lain lagu yang sama, atau ganti jaringan.
+  Untuk exe: build ulang agar yt-dlp terbundel ikut terbaru.
 - Data aplikasi (favorit, playlist, pengaturan) tersimpan di `%USERPROFILE%\.pure-music-player\`.
   Hasil download masuk ke `Music\PureMusicPlayer`.
 

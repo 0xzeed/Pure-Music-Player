@@ -10,12 +10,8 @@ metadata + cover otomatis, playlist, dan favorit — tersedia untuk **Android** 
 - Cari & download lagu sebagai MP3 lewat yt-dlp (kualitas bisa dipilih)
 - Metadata + cover album otomatis (iTunes/Deezer), bisa dipilih manual kalau salah
 - Lirik sinkron (LRCLIB) auto-scroll, baris aktif di tengah; lagu Jepang bisa
-<<<<<<< HEAD
   ditampilkan **romaji** termasuk kanji umum; lirik salah bisa **dipilih manual**
   dari kandidat LRCLIB (Android & PC)
-=======
-  ditampilkan **romaji** termasuk kanji umum
->>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 - Playlist, favorit, antrian lagu, sleep timer
 - Tema gelap/terang + warna aksen
 - Android: notifikasi media, widget, crossfade/gapless, equalizer, swipe ganti lagu

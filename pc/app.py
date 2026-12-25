@@ -16,11 +16,8 @@ from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QListWidgetItem, QLabel, QPushButton, QLineEdit, QSlider, QStackedWidget,
     QScrollArea, QFrame, QMenu, QMessageBox, QFileDialog, QInputDialog, QComboBox,
-<<<<<<< HEAD
     QDialog, QCheckBox, QGridLayout, QProgressBar, QSizePolicy)
-=======
     QDialog, QCheckBox, QGridLayout)
->>>>>>> 019b171deafa3f11239fd06f92051ffb299c3cdf
 
 import core
 

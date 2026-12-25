@@ -1,0 +1,25 @@
+# Android
+*.apk
+*.aab
+*.idsig
+*.keystore
+build*/
+android/libs-v2/
+android-toolchain/
+local.properties
+.gradle/
+# PC / Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+dist/
+build/
+*.spec.bak
+# Umum
+.DS_Store
+*.log
+# ffmpeg hasil unduhan fetch_ffmpeg.py (jangan commit binary-nya)
+pc/tools/
+tools/
+*.zip

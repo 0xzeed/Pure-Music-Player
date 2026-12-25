@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run PC (Pure Music Player)",
+      "type": "shell",
+      "command": "python -m pip install -r pc/requirements.txt && python pc/app.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "Build EXE (Windows)",
+      "type": "shell",
+      "command": "pc\\build_exe.bat",
+      "problemMatcher": []
+    }
+  ]
+}
